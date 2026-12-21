@@ -10,7 +10,6 @@ import android.graphics.Path;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.StateListDrawable;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -20,9 +19,6 @@ import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-/**
- * Custom Classic Console-Style Launcher (ACB v2.1.0 layout style) for ACR Recomp.
- */
 final class Launcher {
     interface Actions {
         void play();
@@ -60,7 +56,6 @@ final class Launcher {
         FrameLayout fl = new FrameLayout(a);
         fl.addView(new Backdrop(a), new FrameLayout.LayoutParams(-1, -1));
 
-        // 1. Left Column: Game Title + Vertical Text Menu
         LinearLayout leftCol = new LinearLayout(a);
         leftCol.setOrientation(LinearLayout.VERTICAL);
         leftCol.setGravity(Gravity.CENTER_VERTICAL);
@@ -83,10 +78,8 @@ final class Launcher {
         sv.addView(panel, new FrameLayout.LayoutParams(-1, -2));
         leftCol.addView(sv, new LinearLayout.LayoutParams(dp(360), 0, 1f));
 
-        FrameLayout.LayoutParams leftLp = new FrameLayout.LayoutParams(-2, -1, Gravity.START | Gravity.CENTER_VERTICAL);
-        fl.addView(leftCol, leftLp);
+        fl.addView(leftCol, new FrameLayout.LayoutParams(-2, -1, Gravity.START | Gravity.CENTER_VERTICAL));
 
-        // 2. Bottom-Right Status Card (Dark Translucent Box like ACB v2.1.0)
         LinearLayout card = new LinearLayout(a);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(18), dp(12), dp(20), dp(12));
@@ -106,15 +99,13 @@ final class Launcher {
         statusText.setPadding(0, dp(3), 0, 0);
 
         boolean hasAot = MainActivity.hasBundledAot(a);
-        int subRes = hasAot ? R.string.app_subtitle_aot
-                : (MainActivity.nativeIsLazyJit() ? R.string.app_subtitle_lazy : R.string.app_subtitle);
+        int subRes = hasAot ? R.string.app_subtitle_aot : (MainActivity.nativeIsLazyJit() ? R.string.app_subtitle_lazy : R.string.app_subtitle);
         subView = text(S.t(subRes), 10, Color.argb(170, 165, 172, 184), false);
         subView.setPadding(0, dp(2), 0, 0);
 
         String ver = "";
         try { ver = a.getPackageManager().getPackageInfo(a.getPackageName(), 0).versionName; } catch (Exception ignored) { }
-        versionName = hasAot ? "v" + ver + " · ARM64 AOT"
-                : (MainActivity.nativeIsLazyJit() ? "v" + ver + " · Lazy JIT" : "v" + ver);
+        versionName = hasAot ? "v" + ver + " · ARM64 AOT" : (MainActivity.nativeIsLazyJit() ? "v" + ver + " · Lazy JIT" : "v" + ver);
         verView = text(versionName, 10, Color.argb(140, 165, 172, 184), false);
 
         bar = new ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal);
@@ -133,10 +124,8 @@ final class Launcher {
         cardLp.bottomMargin = dp(38);
         fl.addView(card, cardLp);
 
-        // 3. Footer Bar: (A) SELECT on bottom-left & Author Credit on bottom-right
         FrameLayout footer = new FrameLayout(a);
         footer.setPadding(dp(32), 0, dp(32), dp(12));
-
         TextView hintView = text("Ⓐ  SELECT", 11, Color.argb(190, 220, 225, 235), true);
         hintView.setLetterSpacing(0.06f);
         footer.addView(hintView, new FrameLayout.LayoutParams(-2, -2, Gravity.START | Gravity.BOTTOM));
@@ -146,22 +135,17 @@ final class Launcher {
         footer.addView(authorView, new FrameLayout.LayoutParams(-2, -2, Gravity.END | Gravity.BOTTOM));
 
         fl.addView(footer, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
-
         root = fl;
     }
 
     void refreshTexts() {
-        int subRes = MainActivity.hasBundledAot(a) ? R.string.app_subtitle_aot
-                : (MainActivity.nativeIsLazyJit() ? R.string.app_subtitle_lazy : R.string.app_subtitle);
+        int subRes = MainActivity.hasBundledAot(a) ? R.string.app_subtitle_aot : (MainActivity.nativeIsLazyJit() ? R.string.app_subtitle_lazy : R.string.app_subtitle);
         subView.setText(S.t(subRes));
         verView.setText(versionName);
-        if (!importing) {
-            statusTitle.setText(S.t(ready ? R.string.status_ready : R.string.status_none).toUpperCase());
-        }
+        if (!importing) statusTitle.setText(S.t(ready ? R.string.status_ready : R.string.status_none).toUpperCase());
         refreshPage();
     }
 
-    // ------------------------------------------------------------------ state
     void setReady(boolean ready, String detail) {
         this.ready = ready;
         if (importing) return;
@@ -193,8 +177,7 @@ final class Launcher {
             long s = (total - done) / bps;
             eta = S.f(R.string.import_eta, s / 60, s % 60);
         }
-        statusText.setText(S.f(R.string.import_progress,
-                done / 1e9, total / 1e9, bps / 1e6, eta, file));
+        statusText.setText(S.f(R.string.import_progress, done / 1e9, total / 1e9, bps / 1e6, eta, file));
     }
 
     void importFinished(boolean ok, String msg) {
@@ -213,33 +196,34 @@ final class Launcher {
         return false;
     }
 
-    private void leave() { }
-
-    // ------------------------------------------------------------------ pages
     void showMain() {
-        leave();
         page = "main";
         panel.removeAllViews();
         View play = menuItem(S.t(R.string.btn_play), true, x -> { if (ready) act.play(); });
         play.setEnabled(ready);
         play.setAlpha(ready ? 1f : 0.35f);
         panel.addView(play);
-
-        String importLabel = S.t(ready ? R.string.btn_reimport : R.string.btn_import) + "...";
-        panel.addView(menuItem(importLabel, !ready, x -> showImport()));
-
+        panel.addView(menuItem(S.t(ready ? R.string.btn_reimport : R.string.btn_import) + "...", !ready, x -> showImport()));
         int activeMods = act.activeModCount();
-        String modsLabel = activeMods > 0 ? S.f(R.string.btn_mods_active, activeMods) : S.t(R.string.btn_mods);
-        panel.addView(menuItem(modsLabel, false, x -> act.openMods()));
-
+        panel.addView(menuItem(activeMods > 0 ? S.f(R.string.btn_mods_active, activeMods) : S.t(R.string.btn_mods), false, x -> act.openMods()));
         panel.addView(menuItem(S.t(R.string.btn_settings), false, x -> showSettings()));
         panel.addView(menuItem(S.t(R.string.btn_quit), false, x -> act.quit()));
         panel.getChildAt(ready ? 0 : 1).requestFocus();
     }
 
     void showImport() {
-        leave();
         page = "import";
         panel.removeAllViews();
         TextView info = text(S.t(R.string.import_info), 12, DIM, false);
         info.setPadding(dp(4), 0, dp(4), dp(8));
+        panel.addView(info);
+        View f = menuItem(S.t(R.string.btn_pick_folder), true, x -> act.importFolder());
+        panel.addView(f);
+        panel.addView(menuItem(S.t(R.string.btn_pick_zip), false, x -> act.importZip()));
+        panel.addView(menuItem(S.t(R.string.btn_back), false, x -> showMain()));
+        f.requestFocus();
+    }
+
+    static final String[] SETTING_KEYS = { "lang", "driver", "res", "gfx", "fps", "touch", "log" };
+    static final int[] SETTING_LABELS = { R.string.set_lang, R.string.set_driver, R.string.set_res, R.string.set_gfx, R.string.set_fps, R.string.set_touch, R.string.set_log };
+    static final String[] SETTING_VALS = { "English|German|French|Italian|Spanish", "auto|turnip|system", "native|900|720|540", "ingame|high|medium|low", "30|60", "auto|on|off", "0|1" };
