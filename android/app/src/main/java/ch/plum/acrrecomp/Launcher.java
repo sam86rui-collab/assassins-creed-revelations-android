@@ -17,12 +17,11 @@ import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 /**
- * The start screen: game data status and import, settings, play. Built in code (localized
- * via res/values* strings.xml), usable with touch, a mouse and the gamepad (D-pad moves the
- * focus, A selects, B goes back).
+ * Custom Classic Console-Style Launcher (ACB v2.1.0 layout style) for ACR Recomp.
  */
 final class Launcher {
     interface Actions {
@@ -42,15 +41,15 @@ final class Launcher {
         void quit();
     }
 
-    static final int ACCENT = Color.rgb(255, 196, 0), ACCENT2 = Color.rgb(0, 200, 255);
-    static final int TEXT = Color.rgb(236, 240, 246), DIM = Color.rgb(150, 160, 178);
+    static final int ACCENT = Color.rgb(220, 50, 47), ACCENT2 = Color.rgb(255, 196, 0);
+    static final int TEXT = Color.rgb(242, 244, 248), DIM = Color.rgb(165, 172, 184);
 
     final View root;
     private final Activity a;
     private final Actions act;
     private final SharedPreferences prefs;
     private final LinearLayout panel;
-    private final TextView subView, verView, statusTitle, statusText;
+    private final TextView subView, verView, statusTitle, statusText, statusDot;
     private final String versionName;
     private final ProgressBar bar;
     private boolean ready, importing;
@@ -61,88 +60,103 @@ final class Launcher {
         FrameLayout fl = new FrameLayout(a);
         fl.addView(new Backdrop(a), new FrameLayout.LayoutParams(-1, -1));
 
-        LinearLayout row = new LinearLayout(a);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setPadding(dp(56), dp(40), dp(56), dp(36));
+        // 1. Left Column: Game Title + Vertical Text Menu
+        LinearLayout leftCol = new LinearLayout(a);
+        leftCol.setOrientation(LinearLayout.VERTICAL);
+        leftCol.setGravity(Gravity.CENTER_VERTICAL);
+        leftCol.setPadding(dp(48), dp(24), dp(24), dp(44));
 
-        // left: title
-        LinearLayout left = new LinearLayout(a);
-        left.setOrientation(LinearLayout.VERTICAL);
-        left.setGravity(Gravity.CENTER_VERTICAL);
-        TextView t1 = text("ACR", 54, TEXT, true);
-        t1.setTypeface(Typeface.create(Typeface.DEFAULT_BOLD, Typeface.BOLD_ITALIC));
-        t1.setLetterSpacing(0.02f);
-        TextView t2 = text("RECOMP", 54, ACCENT, true);
-        t2.setTypeface(Typeface.create(Typeface.DEFAULT_BOLD, Typeface.BOLD_ITALIC));
-        t2.setPadding(0, dp(-14), 0, 0);
+        TextView t1 = text("ASSASSIN'S CREED", 14, DIM, true);
+        t1.setLetterSpacing(0.18f);
+        TextView t2 = text("REVELATIONS", 30, TEXT, true);
+        t2.setTypeface(Typeface.create(Typeface.SERIF, Typeface.BOLD));
+        t2.setLetterSpacing(0.06f);
+        t2.setPadding(0, dp(-2), 0, dp(16));
+
+        leftCol.addView(t1);
+        leftCol.addView(t2);
+
+        ScrollView sv = new ScrollView(a);
+        sv.setVerticalScrollBarEnabled(false);
+        panel = new LinearLayout(a);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        sv.addView(panel, new FrameLayout.LayoutParams(-1, -2));
+        leftCol.addView(sv, new LinearLayout.LayoutParams(dp(360), 0, 1f));
+
+        FrameLayout.LayoutParams leftLp = new FrameLayout.LayoutParams(-2, -1, Gravity.START | Gravity.CENTER_VERTICAL);
+        fl.addView(leftCol, leftLp);
+
+        // 2. Bottom-Right Status Card (Dark Translucent Box like ACB v2.1.0)
+        LinearLayout card = new LinearLayout(a);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(18), dp(12), dp(20), dp(12));
+        card.setBackground(round(Color.argb(205, 10, 12, 16), dp(4), Color.argb(45, 255, 255, 255)));
+
+        LinearLayout statusHeader = new LinearLayout(a);
+        statusHeader.setOrientation(LinearLayout.HORIZONTAL);
+        statusHeader.setGravity(Gravity.CENTER_VERTICAL);
+
+        statusDot = text("● ", 11, Color.rgb(76, 175, 80), true);
+        statusTitle = text("", 12, TEXT, true);
+        statusTitle.setLetterSpacing(0.08f);
+        statusHeader.addView(statusDot);
+        statusHeader.addView(statusTitle);
+
+        statusText = text("", 11, DIM, false);
+        statusText.setPadding(0, dp(3), 0, 0);
+
         boolean hasAot = MainActivity.hasBundledAot(a);
         int subRes = hasAot ? R.string.app_subtitle_aot
                 : (MainActivity.nativeIsLazyJit() ? R.string.app_subtitle_lazy : R.string.app_subtitle);
-        subView = text(S.t(subRes), 16, DIM, false);
-        subView.setPadding(dp(2), dp(10), 0, 0);
+        subView = text(S.t(subRes), 10, Color.argb(170, 165, 172, 184), false);
+        subView.setPadding(0, dp(2), 0, 0);
+
         String ver = "";
         try { ver = a.getPackageManager().getPackageInfo(a.getPackageName(), 0).versionName; } catch (Exception ignored) { }
-        versionName = hasAot ? ver + " · ARM64 AOT + Lazy JIT"
-                : (MainActivity.nativeIsLazyJit() ? ver + " · Lazy JIT" : ver);
-        verView = text(S.f(R.string.version, versionName), 13, Color.argb(160, 150, 160, 178), false);
-        verView.setPadding(dp(2), dp(4), 0, 0);
-        left.addView(t1); left.addView(t2); left.addView(subView); left.addView(verView);
-        left.setPadding(0, 0, dp(28), 0);
-        // the title stays on one line: on narrow screens both words shrink together
-        t1.setMaxLines(1); t2.setMaxLines(1);
-        t1.addOnLayoutChangeListener((view, l, t, r, b, ol, ot, or, ob) -> {
-            int avail = (r - l) - t1.getPaddingLeft() - t1.getPaddingRight();
-            if (avail <= 0 || r - l == or - ol) return;
-            android.graphics.Paint pt = new android.graphics.Paint(t1.getPaint());
-            float full = 54 * a.getResources().getDisplayMetrics().scaledDensity;
-            pt.setTextSize(full);
-            float w = pt.measureText("RECOMP") * 1.06f;          // the longer word, italic overhang
-            float size = w > avail ? full * avail / w : full;
-            int gap = -Math.round(dp(14) * size / full);        // the tight line gap shrinks with the words
-            t1.post(() -> { t1.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size); t2.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size); t2.setPadding(0, gap, 0, 0); });
-        });
-        row.addView(left, new LinearLayout.LayoutParams(0, -1, 1f));
+        versionName = hasAot ? "v" + ver + " · ARM64 AOT"
+                : (MainActivity.nativeIsLazyJit() ? "v" + ver + " · Lazy JIT" : "v" + ver);
+        verView = text(versionName, 10, Color.argb(140, 165, 172, 184), false);
 
-        // right: status card + menu
-        LinearLayout right = new LinearLayout(a);
-        right.setOrientation(LinearLayout.VERTICAL);
-        right.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout card = new LinearLayout(a);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(20), dp(16), dp(20), dp(16));
-        card.setBackground(round(Color.argb(150, 18, 22, 32), dp(14), Color.argb(60, 255, 255, 255)));
-        statusTitle = text("", 15, TEXT, true);
-        statusText = text("", 13, DIM, false);
-        statusText.setPadding(0, dp(4), 0, 0);
         bar = new ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal);
         bar.setMax(1000);
         bar.setVisibility(View.GONE);
-        bar.setProgressTintList(android.content.res.ColorStateList.valueOf(ACCENT));
-        card.addView(statusTitle); card.addView(statusText);
-        card.addView(bar, new LinearLayout.LayoutParams(-1, dp(10)));
-        right.addView(card, new LinearLayout.LayoutParams(-1, -2));
-        panel = new LinearLayout(a);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(0, dp(14), 0, dp(4));
-        android.widget.ScrollView sv = new android.widget.ScrollView(a);
-        sv.setVerticalScrollBarEnabled(false);
-        sv.setFillViewport(false);
-        sv.addView(panel, new android.widget.FrameLayout.LayoutParams(-1, -2));
-        right.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1f));
-        row.addView(right, new LinearLayout.LayoutParams(dp(460), -1));
+        bar.setProgressTintList(android.content.res.ColorStateList.valueOf(ACCENT2));
 
-        fl.addView(row, new FrameLayout.LayoutParams(-1, -1));
+        card.addView(statusHeader);
+        card.addView(statusText);
+        card.addView(subView);
+        card.addView(verView);
+        card.addView(bar, new LinearLayout.LayoutParams(dp(230), dp(8)));
+
+        FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
+        cardLp.rightMargin = dp(32);
+        cardLp.bottomMargin = dp(38);
+        fl.addView(card, cardLp);
+
+        // 3. Footer Bar: (A) SELECT on bottom-left & Author Credit on bottom-right
+        FrameLayout footer = new FrameLayout(a);
+        footer.setPadding(dp(32), 0, dp(32), dp(12));
+
+        TextView hintView = text("Ⓐ  SELECT", 11, Color.argb(190, 220, 225, 235), true);
+        hintView.setLetterSpacing(0.06f);
+        footer.addView(hintView, new FrameLayout.LayoutParams(-2, -2, Gravity.START | Gravity.BOTTOM));
+
+        TextView authorView = text("by sam86rui", 11, Color.argb(180, 220, 225, 235), false);
+        authorView.setTypeface(Typeface.create(Typeface.SERIF, Typeface.ITALIC));
+        footer.addView(authorView, new FrameLayout.LayoutParams(-2, -2, Gravity.END | Gravity.BOTTOM));
+
+        fl.addView(footer, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+
         root = fl;
     }
 
-    /** Re-reads localized texts after the user changes the language in Settings. */
     void refreshTexts() {
         int subRes = MainActivity.hasBundledAot(a) ? R.string.app_subtitle_aot
                 : (MainActivity.nativeIsLazyJit() ? R.string.app_subtitle_lazy : R.string.app_subtitle);
         subView.setText(S.t(subRes));
-        verView.setText(S.f(R.string.version, versionName));
+        verView.setText(versionName);
         if (!importing) {
-            statusTitle.setText(S.t(ready ? R.string.status_ready : R.string.status_none));
+            statusTitle.setText(S.t(ready ? R.string.status_ready : R.string.status_none).toUpperCase());
         }
         refreshPage();
     }
@@ -151,8 +165,9 @@ final class Launcher {
     void setReady(boolean ready, String detail) {
         this.ready = ready;
         if (importing) return;
-        statusTitle.setText(S.t(ready ? R.string.status_ready : R.string.status_none));
-        statusTitle.setTextColor(ready ? Color.rgb(120, 230, 140) : ACCENT);
+        statusDot.setTextColor(ready ? Color.rgb(76, 175, 80) : Color.rgb(255, 193, 7));
+        statusTitle.setText(S.t(ready ? R.string.status_ready : R.string.status_none).toUpperCase());
+        statusTitle.setTextColor(TEXT);
         statusText.setText(detail);
         bar.setVisibility(View.GONE);
         if (page.equals("main")) showMain();
@@ -160,13 +175,13 @@ final class Launcher {
 
     void importStarted() {
         importing = true;
-        statusTitle.setText(S.t(R.string.status_importing));
-        statusTitle.setTextColor(ACCENT);
+        statusDot.setTextColor(ACCENT2);
+        statusTitle.setText(S.t(R.string.status_importing).toUpperCase());
         statusText.setText(S.t(R.string.status_counting));
         bar.setVisibility(View.VISIBLE); bar.setProgress(0);
         page = "import-run";
         panel.removeAllViews();
-        View c = button(S.t(R.string.btn_cancel), false, x -> act.cancelImport());
+        View c = menuItem(S.t(R.string.btn_cancel), false, x -> act.cancelImport());
         panel.addView(c);
         c.requestFocus();
     }
@@ -185,14 +200,13 @@ final class Launcher {
     void importFinished(boolean ok, String msg) {
         importing = false;
         bar.setVisibility(View.GONE);
-        statusTitle.setText(S.t(ok ? R.string.status_ready : R.string.status_import_failed));
-        statusTitle.setTextColor(ok ? Color.rgb(120, 230, 140) : Color.rgb(255, 110, 90));
+        statusDot.setTextColor(ok ? Color.rgb(76, 175, 80) : Color.rgb(244, 67, 54));
+        statusTitle.setText(S.t(ok ? R.string.status_ready : R.string.status_import_failed).toUpperCase());
         statusText.setText(msg);
         ready = ok || ready;
         showMain();
     }
 
-    /** Gamepad B / Back: one page up; true when handled. */
     boolean back() {
         if (importing) return true;
         if (!page.equals("main")) { showMain(); return true; }
@@ -206,16 +220,20 @@ final class Launcher {
         leave();
         page = "main";
         panel.removeAllViews();
-        View play = button(S.t(R.string.btn_play), true, x -> { if (ready) act.play(); });
+        View play = menuItem(S.t(R.string.btn_play), true, x -> { if (ready) act.play(); });
         play.setEnabled(ready);
         play.setAlpha(ready ? 1f : 0.35f);
         panel.addView(play);
+
+        String importLabel = S.t(ready ? R.string.btn_reimport : R.string.btn_import) + "...";
+        panel.addView(menuItem(importLabel, !ready, x -> showImport()));
+
         int activeMods = act.activeModCount();
         String modsLabel = activeMods > 0 ? S.f(R.string.btn_mods_active, activeMods) : S.t(R.string.btn_mods);
-        panel.addView(button(modsLabel, false, x -> act.openMods()));
-        panel.addView(button(S.t(ready ? R.string.btn_reimport : R.string.btn_import), !ready, x -> showImport()));
-        panel.addView(button(S.t(R.string.btn_settings), false, x -> showSettings()));
-        panel.addView(button(S.t(R.string.btn_quit), false, x -> act.quit()));
+        panel.addView(menuItem(modsLabel, false, x -> act.openMods()));
+
+        panel.addView(menuItem(S.t(R.string.btn_settings), false, x -> showSettings()));
+        panel.addView(menuItem(S.t(R.string.btn_quit), false, x -> act.quit()));
         panel.getChildAt(ready ? 0 : 1).requestFocus();
     }
 
@@ -223,198 +241,5 @@ final class Launcher {
         leave();
         page = "import";
         panel.removeAllViews();
-        TextView info = text(S.t(R.string.import_info), 13, DIM, false);
-        info.setPadding(dp(4), 0, dp(4), dp(10));
-        panel.addView(info);
-        View f = button(S.t(R.string.btn_pick_folder), true, x -> act.importFolder());
-        panel.addView(f);
-        panel.addView(button(S.t(R.string.btn_pick_zip), false, x -> act.importZip()));
-        panel.addView(button(S.t(R.string.btn_back), false, x -> showMain()));
-        f.requestFocus();
-    }
-
-    // settings: key, labelRes, values (stored), labelsRes (0 = native language names)
-    static final String[] SETTING_KEYS = { "lang", "driver", "res", "gfx", "fps", "touch", "log" };
-    static final int[] SETTING_LABELS = { R.string.set_lang, R.string.set_driver, R.string.set_res, R.string.set_gfx, R.string.set_fps, R.string.set_touch, R.string.set_log };
-    static final String[] SETTING_VALS = {
-            "English|German|French|Italian|Spanish",
-            "auto|turnip|system",
-            "native|900|720|540",
-            "ingame|high|medium|low",
-            "30|60",
-            "auto|on|off",
-            "0|1",
-    };
-    static final int[] SETTING_VAL_LABELS = { 0, R.string.set_driver_vals, R.string.set_res_vals, R.string.set_gfx_vals, R.string.set_fps_vals, R.string.set_touch_vals, R.string.set_log_vals };
-    static final String[] LANG_NAMES = { "English", "Deutsch", "Français", "Italiano", "Español" };
-
-    static String get(SharedPreferences p, String key) {
-        if (key.equals("lang") && !p.contains("lang")) return S.defaultLang();
-        for (int i = 0; i < SETTING_KEYS.length; i++)
-            if (SETTING_KEYS[i].equals(key)) return p.getString(key, SETTING_VALS[i].split("\\|")[0]);
-        return "";
-    }
-
-    /** Shows the current page again (after a dialog or language change). */
-    void refreshPage() {
-        switch (page) {
-            case "settings": showSettings(); break;
-            case "import": showImport(); break;
-            default: showMain();
-        }
-    }
-
-    void showSettings() {
-        leave();
-        page = "settings";
-        panel.removeAllViews();
-        View first = null;
-        for (int idx = 0; idx < SETTING_KEYS.length; idx++) {
-            final String key = SETTING_KEYS[idx];
-            final int labelRes = SETTING_LABELS[idx];
-            if (key.equals("driver")) {
-                final java.util.List<VulkanDriverManager.CustomDriver> customList = VulkanDriverManager.list(a);
-                final java.util.List<String> vals = new java.util.ArrayList<>();
-                final java.util.List<String> labels = new java.util.ArrayList<>();
-                String[] baseVals = SETTING_VALS[idx].split("\\|");
-                String[] baseLabels = S.list(SETTING_VAL_LABELS[idx]);
-                for (int k = 0; k < baseVals.length; k++) {
-                    vals.add(baseVals[k]);
-                    labels.add(k < baseLabels.length ? baseLabels[k] : baseVals[k]);
-                }
-                for (VulkanDriverManager.CustomDriver cd : customList) {
-                    vals.add("custom:" + cd.id);
-                    labels.add(S.f(R.string.drv_custom, cd.name));
-                }
-                TextView b = (TextView) button("", false, null);
-                Runnable refresh = () -> {
-                    String cur = get(prefs, key);
-                    int i = vals.indexOf(cur);
-                    if (i < 0) i = 0;
-                    b.setText(S.f(R.string.setting_line, S.t(labelRes), labels.get(i)));
-                };
-                refresh.run();
-                b.setOnClickListener(x -> {
-                    String cur = get(prefs, key);
-                    int i = vals.indexOf(cur);
-                    if (i < 0) i = 0;
-                    String next = vals.get((i + 1) % vals.size());
-                    prefs.edit().putString(key, next).apply();
-                    showSettings();
-                });
-                panel.addView(b);
-                if (first == null) first = b;
-                panel.addView(button(S.t(R.string.btn_import_driver), false, x -> act.importDriver()));
-                VulkanDriverManager.CustomDriver sel = VulkanDriverManager.findSelected(a, prefs);
-                if (sel != null) {
-                    panel.addView(button(S.f(R.string.btn_remove_driver, sel.name), false, x -> {
-                        act.removeDriver(sel.id);
-                        showSettings();
-                    }));
-                }
-                continue;
-            }
-            final String[] vals = SETTING_VALS[idx].split("\\|");
-            final String[] labels = SETTING_VAL_LABELS[idx] == 0 ? LANG_NAMES : S.list(SETTING_VAL_LABELS[idx]);
-            TextView b = (TextView) button("", false, null);
-            Runnable refresh = () -> {
-                String cur = get(prefs, key);
-                int i = 0; for (int k = 0; k < vals.length; k++) if (vals[k].equals(cur)) i = k;
-                b.setText(S.f(R.string.setting_line, S.t(labelRes), labels[i]));
-            };
-            refresh.run();
-            b.setOnClickListener(x -> {
-                String cur = get(prefs, key);
-                int i = 0; for (int k = 0; k < vals.length; k++) if (vals[k].equals(cur)) i = k;
-                String next = vals[(i + 1) % vals.length];
-                prefs.edit().putString(key, next).apply();
-                if (key.equals("lang")) act.onLanguageChanged(next);
-                else refresh.run();
-            });
-            panel.addView(b);
-            if (first == null) first = b;
-        }
-        if (MainActivity.nativeIsLazyJit()) {
-            String info = act.jitCacheInfo();
-            String label = info != null && !info.isEmpty()
-                    ? S.f(R.string.btn_clear_jit_size, info)
-                    : S.t(R.string.btn_clear_jit);
-            panel.addView(button(label, false, x -> { act.clearJitCache(); showSettings(); }));
-        }
-        panel.addView(button(S.t(R.string.btn_copy_log), false, x -> act.copyLog()));
-        panel.addView(button(S.t(R.string.btn_export_log), false, x -> act.exportLog()));
-        TextView note = text(S.t(R.string.settings_note), 12, DIM, false);
-        note.setPadding(dp(4), dp(6), dp(4), dp(6));
-        panel.addView(note);
-        panel.addView(button(S.t(R.string.btn_back), false, x -> showMain()));
-        if (first != null) first.requestFocus();
-    }
-
-    void setStatusNotice(String msg) {
-        statusText.setText(msg);
-    }
-
-    // ------------------------------------------------------------------ widgets
-    private View button(String label, boolean primary, View.OnClickListener l) {
-        TextView b = text(label, primary ? 19 : 15, TEXT, true);
-        b.setTypeface(Typeface.create(Typeface.DEFAULT_BOLD, primary ? Typeface.BOLD_ITALIC : Typeface.BOLD));
-        b.setLetterSpacing(0.04f);
-        b.setPadding(dp(20), dp(primary ? 16 : 12), dp(20), dp(primary ? 16 : 12));
-        b.setFocusable(true); b.setClickable(true);
-        StateListDrawable sl = new StateListDrawable();
-        GradientDrawable on = round(ACCENT, dp(10), 0);
-        sl.addState(new int[] { android.R.attr.state_focused }, on);
-        sl.addState(new int[] { android.R.attr.state_pressed }, on);
-        sl.addState(new int[] {}, round(primary ? Color.argb(70, 255, 196, 0) : Color.argb(38, 255, 255, 255), dp(10), 0));
-        b.setBackground(sl);
-        b.setOnFocusChangeListener((v, f) -> {
-            ((TextView) v).setTextColor(f ? Color.rgb(16, 18, 24) : TEXT);
-            v.animate().scaleX(f ? 1.02f : 1f).scaleY(f ? 1.02f : 1f).setDuration(120).start();
-        });
-        if (l != null) b.setOnClickListener(l);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.topMargin = dp(8);
-        b.setLayoutParams(lp);
-        return b;
-    }
-
-    private TextView text(String s, float sp, int color, boolean bold) {
-        TextView t = new TextView(a);
-        t.setText(s);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
-        t.setTextColor(color);
-        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
-        return t;
-    }
-
-    private GradientDrawable round(int fill, int radius, int stroke) {
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(fill);
-        g.setCornerRadius(radius);
-        if (stroke != 0) g.setStroke(dp(1), stroke);
-        return g;
-    }
-
-    private int dp(float v) { return Math.round(v * a.getResources().getDisplayMetrics().density); }
-
-    /** Dark gradient with two diagonal accent stripes. */
-    private static final class Backdrop extends View {
-        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path path = new Path();
-        Backdrop(Activity a) { super(a); }
-        @Override protected void onDraw(Canvas c) {
-            int w = getWidth(), h = getHeight();
-            p.setShader(new LinearGradient(0, 0, w, h, Color.rgb(14, 20, 34), Color.rgb(4, 6, 10), Shader.TileMode.CLAMP));
-            c.drawRect(0, 0, w, h, p);
-            p.setShader(new LinearGradient(0, h, w * 0.6f, 0, Color.argb(90, 255, 196, 0), Color.argb(0, 255, 196, 0), Shader.TileMode.CLAMP));
-            path.reset();
-            path.moveTo(w * 0.05f, h); path.lineTo(w * 0.17f, h); path.lineTo(w * 0.62f, 0); path.lineTo(w * 0.50f, 0); path.close();
-            c.drawPath(path, p);
-            p.setShader(new LinearGradient(0, h, w * 0.7f, 0, Color.argb(70, 0, 200, 255), Color.argb(0, 0, 200, 255), Shader.TileMode.CLAMP));
-            path.reset();
-            path.moveTo(w * 0.19f, h); path.lineTo(w * 0.22f, h); path.lineTo(w * 0.67f, 0); path.lineTo(w * 0.64f, 0); path.close();
-            c.drawPath(path, p);
-            p.setShader(null);
-        }
-    }
-}
+        TextView info = text(S.t(R.string.import_info), 12, DIM, false);
+        info.setPadding(dp(4), 0, dp(4), dp(8));
