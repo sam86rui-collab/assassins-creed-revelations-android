@@ -32,7 +32,7 @@ import java.util.zip.ZipInputStream;
  */
 final class GameImporter {
     /** ACRSP.exe the port targets (PC Steam, AppID 201870). */
-    static final String EXE_SHA256 = "b023538656cfac9add28979b3f1065f089aafc045f8ff02b999100ef1b8d93b8";   // ACRSP.exe, Steam
+    static final String EXE_SHA256 = "65048073af7d44e278e110e11c682e811b5bb8e20c42e17577f31b5a1d62ecb5";   // ACRSP.exe, Steam
     static final String MARKER = ".import-ok";
 
     interface Progress { void update(String file, long done, long total, long bytesPerSecond); }
