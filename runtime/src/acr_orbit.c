@@ -1,10 +1,6 @@
 /*
  * acr_orbit.c - Clean-room offline implementation of ubiorbitapi_r2_loader.dll
- * for Assassin's Creed: Revelations (22 C++ __thiscall exports).
- *
- * Async requests are queued and completed on OrbitClient::Update() by invoking
- * the game's C++ listener vtable[0] (__thiscall, ecx = listener).
- * Savegames persist under <user_dir>/Saves/<productId>/<saveId>.sav (+ .name).
+ * and uplay_r1_loader.dll for Assassin's Creed: Revelations.
  */
 #define _GNU_SOURCE
 #include "tmrt.h"
@@ -151,9 +147,7 @@ static void shim_OrbitClient_dtor(void) {
     RET(0, 0);
 }
 
-static void shim_OrbitClient_GetInstallationErrorNum(void) {
-    RET(0, 0);
-}
+static void shim_OrbitClient_GetInstallationErrorNum(void) { RET(0, 0); }
 
 static void shim_OrbitClient_GetInstallationErrorString(void) {
     static uint32_t empty_w;
@@ -186,13 +180,9 @@ static void shim_OrbitClient_StartLauncher(void) {
     RET(0, 4);
 }
 
-static void shim_OrbitClient_GetRequestUniqueId(void) {
-    RET(g_next_req_id++, 0);
-}
+static void shim_OrbitClient_GetRequestUniqueId(void) { RET(g_next_req_id++, 0); }
 
 static void shim_OrbitClient_GetLoginDetails(void) {
-    /* (reqId, listener*) -> CallBack(reqId, accountId_ascii, password_ascii, username_utf16) or
-     * (reqId, accountId_ascii, username_utf16, password_ascii) — matches AC2 Orbit R2 */
     uint32_t req = ARG(0), lst = ARG(1);
     static uint32_t s_acc, s_usr_w, s_pwd;
     if (!s_acc) {
@@ -206,7 +196,6 @@ static void shim_OrbitClient_GetLoginDetails(void) {
 }
 
 static void shim_OrbitClient_GetSavegameList(void) {
-    /* (reqId, listener*, productId) -> CallBack(reqId, SavegameInfo* arr, count) */
     uint32_t req = ARG(0), lst = ARG(1), prod = ARG(2);
     char dir[1060];
     saves_dir(prod, dir, sizeof dir);
@@ -259,7 +248,6 @@ static void shim_OrbitClient_GetSavegameList(void) {
 }
 
 static void shim_OrbitClient_GetSavegameReader(void) {
-    /* (reqId, listener*, productId, saveId) -> CallBack(reqId, resultCode, SavegameReader*) */
     uint32_t req = ARG(0), lst = ARG(1), prod = ARG(2), id = ARG(3);
     char p[1200];
     save_path(prod, id, "sav", p, sizeof p);
@@ -292,7 +280,6 @@ static void shim_OrbitClient_GetSavegameReader(void) {
 }
 
 static void shim_OrbitClient_GetSavegameWriter(void) {
-    /* (reqId, listener*, productId, saveId, bool) -> CallBack(reqId, resultCode, SavegameWriter*) */
     uint32_t req = ARG(0), lst = ARG(1), prod = ARG(2), id = ARG(3);
     int slot = -1;
     for (int i = 0; i < MAX_RW; i++) if (!g_writers[i].used) { slot = i; break; }
@@ -314,155 +301,3 @@ static void shim_OrbitClient_GetSavegameWriter(void) {
 }
 
 static void shim_OrbitClient_RemoveSavegame(void) {
-    /* (reqId, listener*, productId, saveId) -> CallBack(reqId, ok) */
-    uint32_t req = ARG(0), lst = ARG(1), prod = ARG(2), id = ARG(3);
-    char p[1200];
-    save_path(prod, id, "sav", p, sizeof p); unlink(p);
-    save_path(prod, id, "name", p, sizeof p); unlink(p);
-    TM_INFO("orbit: RemoveSavegame(prod=%u, id=%u)", prod, id);
-    queue_cb(lst, 2, req, 1, 0, 0, 0);
-    RET(0, 4);
-}
-
-static void shim_OrbitClient_GetLocText(void) {
-    /* (const ushort* text, const char* lang) -> const ushort* */
-    uint32_t key = ARG(0);
-    static uint32_t empty_w;
-    if (!empty_w) { empty_w = tm_galloc(4); wr16(empty_w, 0); }
-    RET(key ? key : empty_w, 2);
-}
-
-/* ------------------------------------------------ SavegameInfo */
-static void shim_SavegameInfo_GetSavegameId(void) {
-    orbit_info *inf = info_from_this(g_ecx);
-    RET(inf ? inf->id : 0xFFFFFFFFu, 0);
-}
-static void shim_SavegameInfo_GetSize(void) {
-    orbit_info *inf = info_from_this(g_ecx);
-    RET(inf ? inf->size : 0, 0);
-}
-static void shim_SavegameInfo_GetName(void) {
-    orbit_info *inf = info_from_this(g_ecx);
-    static uint32_t empty_w;
-    if (!empty_w) { empty_w = tm_galloc(4); wr16(empty_w, 0); }
-    RET(inf && inf->name_guest ? inf->name_guest : empty_w, 0);
-}
-
-/* ------------------------------------------------ SavegameReader */
-static void shim_SavegameReader_Read(void) {
-    /* (reqId, listener*, offset, buf, len) -> CallBack(reqId, bytesRead) */
-    uint32_t req = ARG(0), lst = ARG(1), off = ARG(2), buf = ARG(3), len = ARG(4);
-    orbit_reader *r = reader_from_this(g_ecx);
-    uint32_t n = 0;
-    if (r && off < r->size) {
-        size_t avail = r->size - off;
-        n = (uint32_t)(len < avail ? len : avail);
-        if (buf && n) memcpy(G2H(buf), r->data + off, n);
-    }
-    TM_INFO("orbit: SavegameReader::Read(this=%08X, off=%u, len=%u) -> %u", g_ecx, off, len, n);
-    queue_cb(lst, 2, req, n, 0, 0, 0);
-    RET(0, 5);
-}
-
-static void shim_SavegameReader_Close(void) {
-    orbit_reader *r = reader_from_this(g_ecx);
-    if (r) {
-        free(r->data);
-        r->data = NULL;
-        r->used = 0;
-    }
-    RET(0, 0);
-}
-
-/* ------------------------------------------------ SavegameWriter */
-static void shim_SavegameWriter_SetName(void) {
-    orbit_writer *w = writer_from_this(g_ecx);
-    uint32_t wname = ARG(0);
-    if (w && wname) {
-        for (int i = 0; i < 127; i++) {
-            uint16_t c = rd16(wname + 2u * (uint32_t)i);
-            w->name_w[i] = c;
-            if (!c) break;
-        }
-    }
-    RET(1, 1);
-}
-
-static void shim_SavegameWriter_Write(void) {
-    /* (reqId, listener*, buf, len) -> CallBack(reqId, bytesWritten) */
-    uint32_t req = ARG(0), lst = ARG(1), buf = ARG(2), len = ARG(3);
-    orbit_writer *w = writer_from_this(g_ecx);
-    uint32_t wrote = 0;
-    if (w && buf && len) {
-        if (w->size + len > w->cap) {
-            size_t ncap = (w->size + len) * 2;
-            if (ncap < 4096) ncap = 4096;
-            w->data = realloc(w->data, ncap);
-            w->cap = ncap;
-        }
-        memcpy(w->data + w->size, G2H(buf), len);
-        w->size += len;
-        wrote = len;
-    }
-    TM_INFO("orbit: SavegameWriter::Write(this=%08X, len=%u) -> %u", g_ecx, len, wrote);
-    queue_cb(lst, 2, req, wrote, 0, 0, 0);
-    RET(0, 4);
-}
-
-static void shim_SavegameWriter_Close(void) {
-    /* (bool commit) */
-    uint32_t commit = ARG(0);
-    orbit_writer *w = writer_from_this(g_ecx);
-    if (w) {
-        if (commit) {
-            char p[1200];
-            save_path(w->prod, w->id, "sav", p, sizeof p);
-            FILE *f = fopen(p, "wb");
-            if (f) {
-                if (w->data && w->size) fwrite(w->data, 1, w->size, f);
-                fclose(f);
-                TM_INFO("orbit: saved %s (%zu bytes)", p, w->size);
-            }
-            if (w->name_w[0]) {
-                save_path(w->prod, w->id, "name", p, sizeof p);
-                FILE *nf = fopen(p, "wb");
-                if (nf) { fwrite(w->name_w, 2, 127, nf); fclose(nf); }
-            }
-        }
-        free(w->data);
-        w->data = NULL;
-        w->used = 0;
-    }
-    RET(0, 1);
-}
-
-static const tm_shim_def acr_orbit_shims[] = {
-#define L(name, fn) { "ubiorbitapi_r2_loader.dll", name, fn }
-    L("??0OrbitClient@orbitclient@mg@@QAE@XZ", shim_OrbitClient_ctor),
-    L("??1OrbitClient@orbitclient@mg@@QAE@XZ", shim_OrbitClient_dtor),
-    L("?GetInstallationErrorNum@OrbitClient@orbitclient@mg@@QAEIXZ", shim_OrbitClient_GetInstallationErrorNum),
-    L("?GetInstallationErrorString@OrbitClient@orbitclient@mg@@QAEPAGPBD@Z", shim_OrbitClient_GetInstallationErrorString),
-    L("?Update@OrbitClient@orbitclient@mg@@QAEXXZ", shim_OrbitClient_Update),
-    L("?StartProcess@OrbitClient@orbitclient@mg@@QAEXPAG00@Z", shim_OrbitClient_StartProcess),
-    L("?StartLauncher@OrbitClient@orbitclient@mg@@QAE_NIIPBD0@Z", shim_OrbitClient_StartLauncher),
-    L("?GetRequestUniqueId@OrbitClient@orbitclient@mg@@QAEIXZ", shim_OrbitClient_GetRequestUniqueId),
-    L("?GetLoginDetails@OrbitClient@orbitclient@mg@@QAEXIPAVIGetLoginDetailsListener@23@@Z", shim_OrbitClient_GetLoginDetails),
-    L("?GetSavegameList@OrbitClient@orbitclient@mg@@QAEXIPAVIGetSavegameListListener@23@I@Z", shim_OrbitClient_GetSavegameList),
-    L("?GetSavegameReader@OrbitClient@orbitclient@mg@@QAEXIPAVIGetSavegameReaderListener@23@II@Z", shim_OrbitClient_GetSavegameReader),
-    L("?GetSavegameWriter@OrbitClient@orbitclient@mg@@QAEXIPAVIGetSavegameWriterListener@23@II_N@Z", shim_OrbitClient_GetSavegameWriter),
-    L("?RemoveSavegame@OrbitClient@orbitclient@mg@@QAEXIPAVIRemoveSavegameListener@23@II@Z", shim_OrbitClient_RemoveSavegame),
-    L("?GetLocText@OrbitClient@orbitclient@mg@@QAEPBGPBGPBD@Z", shim_OrbitClient_GetLocText),
-    L("?GetSavegameId@SavegameInfo@orbitclient@mg@@QAEIXZ", shim_SavegameInfo_GetSavegameId),
-    L("?GetSize@SavegameInfo@orbitclient@mg@@QAEIXZ", shim_SavegameInfo_GetSize),
-    L("?GetName@SavegameInfo@orbitclient@mg@@QAEPBGXZ", shim_SavegameInfo_GetName),
-    L("?Read@SavegameReader@orbitclient@mg@@QAEXIPAVISavegameReadListener@23@IPAXI@Z", shim_SavegameReader_Read),
-    L("?Close@SavegameReader@orbitclient@mg@@QAEXXZ", shim_SavegameReader_Close),
-    L("?SetName@SavegameWriter@orbitclient@mg@@QAE_NPAG@Z", shim_SavegameWriter_SetName),
-    L("?Write@SavegameWriter@orbitclient@mg@@QAEXIPAVISavegameWriteListener@23@PAXI@Z", shim_SavegameWriter_Write),
-    L("?Close@SavegameWriter@orbitclient@mg@@QAEX_N@Z", shim_SavegameWriter_Close),
-#undef L
-};
-
-void acr_orbit_register(void) {
-    tm_register_shims(acr_orbit_shims, sizeof acr_orbit_shims / sizeof acr_orbit_shims[0]);
-}
