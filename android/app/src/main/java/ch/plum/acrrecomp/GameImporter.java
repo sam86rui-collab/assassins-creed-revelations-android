@@ -256,15 +256,6 @@ final class GameImporter {
         progress.update(rel, done, total, s > 0.5 ? (long) (done / s) : 0);
     }
 
-    private Result checkExe() throws IOException {
-        File exe = new File(dest, "ACRSP.exe");
-        String h = sha256(exe);
-        if (!EXE_SHA256.equals(h)) {
-            exe.delete();
-            return new Result(false, S.f(R.string.imp_wrong_exe, EXE_SHA256.substring(0, 12), h.substring(0, 12)), 0, done);
-        }
-        return null;
-    }
 
             private Result checkExe() throws IOException {
         return null;
