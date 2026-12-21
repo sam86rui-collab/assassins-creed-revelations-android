@@ -224,6 +224,166 @@ final class Launcher {
         f.requestFocus();
     }
 
-    static final String[] SETTING_KEYS = { "lang", "driver", "res", "gfx", "fps", "touch", "log" };
-    static final int[] SETTING_LABELS = { R.string.set_lang, R.string.set_driver, R.string.set_res, R.string.set_gfx, R.string.set_fps, R.string.set_touch, R.string.set_log };
-    static final String[] SETTING_VALS = { "English|German|French|Italian|Spanish", "auto|turnip|system", "native|900|720|540", "ingame|high|medium|low", "30|60", "auto|on|off", "0|1" };
+        static final int[] SETTING_VAL_LABELS = { 0, R.string.set_driver_vals, R.string.set_res_vals, R.string.set_gfx_vals, R.string.set_fps_vals, R.string.set_touch_vals, R.string.set_log_vals };
+    static final String[] LANG_NAMES = { "English", "Deutsch", "Français", "Italiano", "Español" };
+
+    static String get(SharedPreferences p, String key) {
+        if (key.equals("lang") && !p.contains("lang")) return S.defaultLang();
+        for (int i = 0; i < SETTING_KEYS.length; i++)
+            if (SETTING_KEYS[i].equals(key)) return p.getString(key, SETTING_VALS[i].split("\\|")[0]);
+        return "";
+    }
+
+    void refreshPage() {
+        switch (page) {
+            case "settings": showSettings(); break;
+            case "import": showImport(); break;
+            default: showMain();
+        }
+    }
+
+    void showSettings() {
+        page = "settings";
+        panel.removeAllViews();
+        View first = null;
+        for (int idx = 0; idx < SETTING_KEYS.length; idx++) {
+            final String key = SETTING_KEYS[idx];
+            final int labelRes = SETTING_LABELS[idx];
+            if (key.equals("driver")) {
+                final java.util.List<VulkanDriverManager.CustomDriver> customList = VulkanDriverManager.list(a);
+                final java.util.List<String> vals = new java.util.ArrayList<>();
+                final java.util.List<String> labels = new java.util.ArrayList<>();
+                String[] baseVals = SETTING_VALS[idx].split("\\|");
+                String[] baseLabels = S.list(SETTING_VAL_LABELS[idx]);
+                for (int k = 0; k < baseVals.length; k++) {
+                    vals.add(baseVals[k]);
+                    labels.add(k < baseLabels.length ? baseLabels[k] : baseVals[k]);
+                }
+                for (VulkanDriverManager.CustomDriver cd : customList) {
+                    vals.add("custom:" + cd.id);
+                    labels.add(S.f(R.string.drv_custom, cd.name));
+                }
+                TextView b = (TextView) menuItem("", false, null);
+                Runnable refresh = () -> {
+                    String cur = get(prefs, key);
+                    int i = vals.indexOf(cur);
+                    if (i < 0) i = 0;
+                    b.setText(S.f(R.string.setting_line, S.t(labelRes), labels.get(i)));
+                };
+                refresh.run();
+                b.setOnClickListener(x -> {
+                    String cur = get(prefs, key);
+                    int i = vals.indexOf(cur);
+                    if (i < 0) i = 0;
+                    prefs.edit().putString(key, vals.get((i + 1) % vals.size())).apply();
+                    showSettings();
+                });
+                panel.addView(b);
+                if (first == null) first = b;
+                panel.addView(menuItem(S.t(R.string.btn_import_driver), false, x -> act.importDriver()));
+                VulkanDriverManager.CustomDriver sel = VulkanDriverManager.findSelected(a, prefs);
+                if (sel != null) {
+                    panel.addView(menuItem(S.f(R.string.btn_remove_driver, sel.name), false, x -> {
+                        act.removeDriver(sel.id);
+                        showSettings();
+                    }));
+                }
+                continue;
+            }
+            final String[] vals = SETTING_VALS[idx].split("\\|");
+            final String[] labels = SETTING_VAL_LABELS[idx] == 0 ? LANG_NAMES : S.list(SETTING_VAL_LABELS[idx]);
+            TextView b = (TextView) menuItem("", false, null);
+            Runnable refresh = () -> {
+                String cur = get(prefs, key);
+                int i = 0; for (int k = 0; k < vals.length; k++) if (vals[k].equals(cur)) i = k;
+                b.setText(S.f(R.string.setting_line, S.t(labelRes), labels[i]));
+            };
+            refresh.run();
+            b.setOnClickListener(x -> {
+                String cur = get(prefs, key);
+                int i = 0; for (int k = 0; k < vals.length; k++) if (vals[k].equals(cur)) i = k;
+                String next = vals[(i + 1) % vals.length];
+                prefs.edit().putString(key, next).apply();
+                if (key.equals("lang")) act.onLanguageChanged(next);
+                else refresh.run();
+            });
+            panel.addView(b);
+            if (first == null) first = b;
+        }
+        if (MainActivity.nativeIsLazyJit()) {
+            String info = act.jitCacheInfo();
+            String label = info != null && !info.isEmpty() ? S.f(R.string.btn_clear_jit_size, info) : S.t(R.string.btn_clear_jit);
+            panel.addView(menuItem(label, false, x -> { act.clearJitCache(); showSettings(); }));
+        }
+        panel.addView(menuItem(S.t(R.string.btn_copy_log), false, x -> act.copyLog()));
+        panel.addView(menuItem(S.t(R.string.btn_export_log), false, x -> act.exportLog()));
+        panel.addView(menuItem(S.t(R.string.btn_back), false, x -> showMain()));
+        if (first != null) first.requestFocus();
+    }
+
+    void setStatusNotice(String msg) { statusText.setText(msg); }
+
+    private View menuItem(String label, boolean primary, View.OnClickListener l) {
+        final String cleanLabel = label.toUpperCase();
+        TextView b = text(cleanLabel, primary ? 16 : 13, TEXT, true);
+        b.setLetterSpacing(0.10f);
+        b.setPadding(dp(4), dp(8), dp(12), dp(8));
+        b.setFocusable(true);
+        b.setClickable(true);
+        b.setBackgroundColor(Color.TRANSPARENT);
+        b.setOnFocusChangeListener((v, f) -> {
+            TextView tv = (TextView) v;
+            if (f) {
+                tv.setText("▸ " + cleanLabel);
+                tv.setTextColor(Color.WHITE);
+                tv.setShadowLayer(8f, 0f, 0f, Color.argb(180, 220, 50, 47));
+            } else {
+                tv.setText(cleanLabel);
+                tv.setTextColor(Color.argb(200, 220, 225, 235));
+                tv.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT);
+            }
+        });
+        if (l != null) b.setOnClickListener(l);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(2);
+        b.setLayoutParams(lp);
+        return b;
+    }
+
+    private TextView text(String s, float sp, int color, boolean bold) {
+        TextView t = new TextView(a);
+        t.setText(s);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        t.setTextColor(color);
+        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        return t;
+    }
+
+    private GradientDrawable round(int fill, int radius, int stroke) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(fill);
+        g.setCornerRadius(radius);
+        if (stroke != 0) g.setStroke(dp(1), stroke);
+        return g;
+    }
+
+    private int dp(float v) { return Math.round(v * a.getResources().getDisplayMetrics().density); }
+
+    private static final class Backdrop extends View {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
+        Backdrop(Activity a) { super(a); }
+        @Override protected void onDraw(Canvas c) {
+            int w = getWidth(), h = getHeight();
+            p.setShader(new LinearGradient(0, 0, w, h, Color.rgb(18, 16, 22), Color.rgb(6, 7, 10), Shader.TileMode.CLAMP));
+            c.drawRect(0, 0, w, h, p);
+            p.setShader(new LinearGradient(w * 0.45f, 0, w, h, Color.argb(85, 165, 32, 32), Color.argb(0, 165, 32, 32), Shader.TileMode.CLAMP));
+            path.reset();
+            path.moveTo(w * 0.55f, 0); path.lineTo(w, 0); path.lineTo(w, h); path.lineTo(w * 0.35f, h); path.close();
+            c.drawPath(path, p);
+            p.setShader(new LinearGradient(0, 0, w * 0.5f, 0, Color.argb(210, 4, 5, 8), Color.argb(0, 4, 5, 8), Shader.TileMode.CLAMP));
+            c.drawRect(0, 0, w * 0.5f, h, p);
+            p.setShader(null);
+        }
+    }
+}
