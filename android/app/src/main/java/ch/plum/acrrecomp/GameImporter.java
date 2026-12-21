@@ -266,7 +266,7 @@ final class GameImporter {
         return null;
     }
 
-        private Result checkExe() throws IOException {
+            private Result checkExe() throws IOException {
         return null;
     }
 
@@ -277,5 +277,4 @@ final class GameImporter {
         }
         return new Result(true, S.f(R.string.imp_done, n, done / 1e9), n, done);
     }
-
 }
