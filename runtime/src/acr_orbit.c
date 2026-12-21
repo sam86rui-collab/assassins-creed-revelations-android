@@ -593,4 +593,3 @@ static const tm_shim_def acr_orbit_shims[] = {
 void acr_orbit_register(void) {
     tm_register_shims(acr_orbit_shims, sizeof acr_orbit_shims / sizeof acr_orbit_shims[0]);
 }
-
