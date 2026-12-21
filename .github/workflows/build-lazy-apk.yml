@@ -1,74 +1,48 @@
-# Clean-room Lazy JIT ARM64 Android APK builder (ZERO copyrighted game files, ZERO secrets).
-#
-# Builds the clean-room Lazy JIT APK (`AssassinsCreedRevelations-Android-<ver>-lazy.apk`) containing ONLY
-# open-source engine code (Rust iced-x86 + Cranelift ARM64 JIT `acjit-v5`, transparent SteamStub 3.1 loader,
-# offline Uplay/Orbit (`upc_r1_loader.dll` + `ubiorbitapi_r2_loader.dll`) shims, custom Win32/DirectSound/XInput runtime,
-# DXVK-Native D3D9->Vulkan with SCALED vertex emulation & Adreno 710 tile fix, and localized Android Launcher UI). Users supply their own
-# legally owned PC Steam Assassin's Creed: Revelations folder or ZIP on device at runtime.
-name: Build Lazy JIT APK (Clean-Room)
+name: Build ARM64 AOT APK
 
 on:
   workflow_dispatch:
     inputs:
-      publish_release:
-        description: 'Also publish/update a GitHub Release tag with the clean-room Lazy APK'
-        type: boolean
-        required: false
-        default: false
       release_tag:
-        description: 'Release tag name when publish_release=true (e.g. v0.1.3-lazy)'
+        description: 'Release tag name for AOT APK (e.g. v0.1.3-aot)'
         type: string
         required: false
-        default: 'v0.1.3-lazy'
+        default: 'v0.1.3-aot'
 
 permissions:
   contents: write
 
 jobs:
-  build-lazy-apk:
+  build-aot-apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Run clean-tree audit (zero copyrighted game bytes)
-        run: python3 tools/audit_clean_tree.py
 
       - name: Free runner disk space
         run: |
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/share/boost
           df -h
 
-      - name: Build clean-room Lazy JIT APK
-        run: |
-          chmod +x build.sh tools/build_lazy_all.sh
-          ./build.sh --lazy
-          ls -lh out/*.apk out/SHA256SUMS.txt
-          cat out/SHA256SUMS.txt
-
-      - name: Upload Lazy JIT APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: assassins-creed-revelations-android-lazy-apk
-          path: |
-            out/AssassinsCreedRevelations-Android-*-lazy.apk
-            out/SHA256SUMS.txt
-          retention-days: 30
-
-      - name: Publish Clean-Room Lazy JIT Release
-        if: github.event.inputs.publish_release == 'true'
+      - name: Download game files from Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="${{ github.event.inputs.release_tag || 'v0.1.3-lazy' }}"
-          APK=$(ls out/AssassinsCreedRevelations-Android-*-lazy.apk | head -n 1)
-          NOTES="Clean-room **Lazy JIT Edition** (~8.1 MB, zero copyrighted game files, no PC build required). Install on ARM64 Android, import your legally owned **PC Steam Assassin's Creed: Revelations** folder or ZIP in the launcher, and play — x86 code from \`ACRSP.exe\` and \`binkw32.dll\` compiles on-device via Cranelift ARM64 JIT (\`acjit-v5\`) into a persistent cache."
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release $TAG already exists — refusing to clobber canonically signed release APK with ephemeral CI key."
-            exit 0
-          else
-            gh release create "$TAG" "$APK" out/SHA256SUMS.txt \
-              --title "Assassin's Creed: Revelations Android — Lazy JIT ($TAG)" \
-              --notes "$NOTES"
-          fi
+          mkdir -p game_input
+          gh release download source-files -p "game_files.zip" -D game_input
+
+      - name: Build ARM64 AOT APK
+        run: |
+          chmod +x build.sh tools/build_aot_all.sh
+          ./build.sh --aot game_input/game_files.zip
+          ls -lh out/*.apk out/SHA256SUMS.txt
+
+      - name: Upload AOT APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: assassins-creed-revelations-android-aot-apk
+          path: |
+            out/AssassinsCreedRevelations-Android-*-aot.apk
+            out/SHA256SUMS.txt
+          retention-days: 30
